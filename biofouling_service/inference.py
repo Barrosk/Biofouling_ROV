@@ -15,7 +15,7 @@ try:
 except Exception:
     YOLO = None
 from .config import Settings
-from .schema import BBox, Detection, DetectionMessage, Point, ErrorMessage
+from .schema import BBox, Detection, DetectionMessage, Polygon, ErrorMessage
 
 ERROR_CODES = {"MODEL_MISSING","SOURCE_UNAVAILABLE","SOURCE_TIMEOUT","INFERENCE_ERROR","GPU_UNAVAILABLE","INTERNAL_ERROR"}
 
@@ -56,7 +56,23 @@ def result_to_message(result: Any, frame_id: int, model_path: str, epsilon: floa
         poly = normalize_polygon(mask_polys[i], w, h) if i < len(mask_polys) else []
         poly = simplify_polygon(poly, epsilon, max_points)
         cid = int(clss[i]) if i < len(clss) else -1
-        detections.append(Detection(id=str(uuid.uuid4()), class_id=cid, class_name=str(names.get(cid, cid)), confidence=float(confs[i]) if i < len(confs) else 0.0, bbox=BBox(x1=box[0],y1=box[1],x2=box[2],y2=box[3]), polygon=[Point(x=x,y=y) for x,y in poly]))
+        detections.append(
+            Detection(
+                id=str(uuid.uuid4()),
+                class_id=cid,
+                class_name=str(names.get(cid, cid)),
+                confidence=float(confs[i]) if i < len(confs) else 0.0,
+                bbox=BBox(
+                    x1=box[0],
+                    y1=box[1],
+                    x2=box[2],
+                    y2=box[3],
+                ),
+                polygon=Polygon(
+                    points=[[float(x), float(y)] for x, y in poly]
+                ),
+            )
+        )
     speed = getattr(result, "speed", {}) or {}; inf = float(speed.get("inference", 0.0))
     return DetectionMessage(frame_id=frame_id,image_width=int(w),image_height=int(h),model=str(model_path),inference_ms=inf,detection_count=len(detections),detections=detections)
 
