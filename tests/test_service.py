@@ -4,6 +4,7 @@ import pytest
 from biofouling_service.schema import DetectionMessage, HelloMessage, HeartbeatMessage
 from biofouling_service.inference import normalize_polygon, simplify_polygon, result_to_message
 from biofouling_service.config import Settings
+from biofouling_service.simulate import build_synthetic_detection_message
 
 class T(list):
     def tolist(self): return list(self)
@@ -25,6 +26,17 @@ def test_bounding_box_conversion(): assert result_to_message(Result(),1,"m",0,10
 def test_polygon_normalization(): assert normalize_polygon([(100,50)],200,100) == [(0.5,0.5)]
 def test_polygon_simplification(): assert len(simplify_polygon([(0,0),(0.1,0),(1,0),(1,1)],0.5,10)) < 4
 def test_polygon_point_limits(): assert len(simplify_polygon([(i/100,0) for i in range(100)],0,5)) == 5
+def test_synthetic_detection_payload_matches_protocol():
+    msg = build_synthetic_detection_message(frame_id=7, image_width=640, image_height=360, offset=0.15)
+    assert msg.protocol_version == "1.0"
+    assert msg.detection_count == 1
+    det = msg.detections[0]
+    assert det.class_name == "botrylloides_violaceus"
+    assert 0.0 <= det.confidence <= 1.0
+    assert det.bbox.format == "xyxy_pixels"
+    assert det.polygon.format == "normalized_xy"
+    assert det.polygon.points
+
 def test_missing_model(tmp_path):
     with pytest.raises(FileNotFoundError): Settings(weights=str(tmp_path/"missing.pt")).validate_model()
 def test_unavailable_source_marker():
