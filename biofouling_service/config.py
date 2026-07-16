@@ -8,6 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 BLUEOS_STREAMS_URL = os.getenv("BLUEOS_STREAMS_URL", "http://host.docker.internal:6020/streams")
+DEFAULT_UDP_SOURCE = os.getenv("AI_UDP_SOURCE", "udp://192.168.2.1:5600")
 
 
 def _extract_blueos_stream_endpoint(payload: object) -> str | None:
@@ -40,10 +41,10 @@ def resolve_source(explicit_source: str | None = None, streams_url: str | None =
         with urlopen(streams_url or BLUEOS_STREAMS_URL, timeout=1.0) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
-        raise RuntimeError("No BlueOS camera feed available")
+        return DEFAULT_UDP_SOURCE
     endpoint = _extract_blueos_stream_endpoint(payload)
     if not endpoint:
-        raise RuntimeError("No BlueOS camera feed available")
+        return DEFAULT_UDP_SOURCE
     return endpoint
 
 

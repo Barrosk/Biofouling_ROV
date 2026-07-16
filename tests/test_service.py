@@ -76,13 +76,12 @@ def test_blueos_camera_manager_feed_is_used_when_explicit_source_missing(monkeyp
     assert settings.ensure_source() == "rtsp://blueos-camera-feed"
 
 
-def test_missing_blueos_feed_raises_without_webcam_fallback(monkeypatch):
+def test_missing_blueos_feed_falls_back_to_udp_source(monkeypatch):
     monkeypatch.delenv("AI_SOURCE", raising=False)
     monkeypatch.delenv("BLUE_ROV_CAMERA_URL", raising=False)
     monkeypatch.setattr(config_module, "BLUEOS_STREAMS_URL", "http://example/streams")
     monkeypatch.setattr(config_module, "urlopen", lambda *args, **kwargs: (_ for _ in ()).throw(URLError("offline")))
-    with pytest.raises(RuntimeError, match="No BlueOS camera feed available"):
-        Settings().ensure_source()
+    assert Settings().ensure_source() == config_module.DEFAULT_UDP_SOURCE
 
 
 def test_unavailable_source_marker():
