@@ -114,7 +114,7 @@ window (or Ctrl+C in the terminal) to stop.
 
 Find the stream URL in the BlueOS web UI under Video Manager: set up an
 RTSP (or other cv2-readable) output for the camera you want, then pass
-that URL as `--source`.
+that URL as `--source` or export `BLUE_ROV_CAMERA_URL=rtsp://...`.
 
 ### 8. Live scan with percent coverage (echosounder)
 

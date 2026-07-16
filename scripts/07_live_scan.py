@@ -22,6 +22,7 @@ Press 'q' in the preview window (or Ctrl+C in the terminal) to stop.
 """
 import argparse
 import csv
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -33,7 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", required=True,
+    default_source = os.getenv("AI_SOURCE") or os.getenv("BLUE_ROV_CAMERA_URL", "")
+    ap.add_argument("--source", default=default_source,
                      help="RTSP URL from BlueOS's Video Manager, or a webcam index (e.g. 0) for testing")
     ap.add_argument("--weights", default=str(ROOT / "runs/segment/train-4/weights/best.pt"))
     ap.add_argument("--conf", type=float, default=0.25)
@@ -55,6 +57,9 @@ def main():
 
     if not args.no_display:
         cv2.namedWindow("Biofouling live scan", cv2.WINDOW_NORMAL)
+
+    if not args.source:
+        raise SystemExit("No source provided. Set --source or AI_SOURCE/BLUE_ROV_CAMERA_URL to a BlueOS RTSP feed.")
 
     print(f"Streaming from {args.source} - press 'q' in the preview window "
           f"(or Ctrl+C here) to stop. Logging detections to {log_path}")

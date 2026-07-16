@@ -1,5 +1,7 @@
 import asyncio, json, os, types
 from pathlib import Path
+from urllib.error import URLError
+
 import pytest
 from biofouling_service import config as config_module
 from biofouling_service.schema import DetectionMessage, HelloMessage, HeartbeatMessage
@@ -45,7 +47,7 @@ def test_blue_rov_source_from_environment(monkeypatch):
     monkeypatch.delenv("AI_SOURCE", raising=False)
     monkeypatch.setenv("BLUE_ROV_CAMERA_URL", "rtsp://192.168.2.2:8554/video")
     settings = Settings()
-    assert settings.source == "rtsp://192.168.2.2:8554/video"
+    assert settings.ensure_source() == "rtsp://192.168.2.2:8554/video"
 
 
 def test_blueos_camera_manager_feed_is_used_when_explicit_source_missing(monkeypatch):
@@ -71,7 +73,16 @@ def test_blueos_camera_manager_feed_is_used_when_explicit_source_missing(monkeyp
     monkeypatch.setattr(config_module, "BLUEOS_STREAMS_URL", "http://example/streams")
     monkeypatch.setattr(config_module, "urlopen", lambda *args, **kwargs: DummyResponse())
     settings = Settings()
-    assert settings.source == "rtsp://blueos-camera-feed"
+    assert settings.ensure_source() == "rtsp://blueos-camera-feed"
+
+
+def test_missing_blueos_feed_raises_without_webcam_fallback(monkeypatch):
+    monkeypatch.delenv("AI_SOURCE", raising=False)
+    monkeypatch.delenv("BLUE_ROV_CAMERA_URL", raising=False)
+    monkeypatch.setattr(config_module, "BLUEOS_STREAMS_URL", "http://example/streams")
+    monkeypatch.setattr(config_module, "urlopen", lambda *args, **kwargs: (_ for _ in ()).throw(URLError("offline")))
+    with pytest.raises(RuntimeError, match="No BlueOS camera feed available"):
+        Settings().ensure_source()
 
 
 def test_unavailable_source_marker():
@@ -98,6 +109,14 @@ def test_multiple_subscribers():
         await b.broadcast(HeartbeatMessage(subscribers=2))
         assert len(b.clients) == 2 and a.sent[-1]["type"] == c.sent[-1]["type"] == "heartbeat"
     asyncio.run(run())
+
+
+def test_broadcaster_reports_fps_from_recent_detections():
+    from biofouling_service.broadcaster import Broadcaster
+    b = Broadcaster()
+    b.detection_timestamps.extend([100.0, 100.5, 101.0])
+    assert b._estimate_fps() == 2.0
+
 
 def test_graceful_shutdown(tmp_path):
     async def run():

@@ -100,7 +100,7 @@ class DetectionRunner:
         delay=self.settings.reconnect_initial
         while self.running:
             try:
-                source=parse_source(self.settings.source)
+                source=parse_source(self.settings.ensure_source())
                 gen = self.model.predict(source=source, conf=self.settings.confidence, device=self.settings.device, stream=True, verbose=False)
                 last=time.monotonic()
                 for r in gen:
