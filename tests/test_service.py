@@ -1,6 +1,7 @@
-import asyncio, types
+import asyncio, json, os, types
 from pathlib import Path
 import pytest
+from biofouling_service import config as config_module
 from biofouling_service.schema import DetectionMessage, HelloMessage, HeartbeatMessage
 from biofouling_service.inference import normalize_polygon, simplify_polygon, result_to_message
 from biofouling_service.config import Settings
@@ -39,6 +40,40 @@ def test_synthetic_detection_payload_matches_protocol():
 
 def test_missing_model(tmp_path):
     with pytest.raises(FileNotFoundError): Settings(weights=str(tmp_path/"missing.pt")).validate_model()
+
+def test_blue_rov_source_from_environment(monkeypatch):
+    monkeypatch.delenv("AI_SOURCE", raising=False)
+    monkeypatch.setenv("BLUE_ROV_CAMERA_URL", "rtsp://192.168.2.2:8554/video")
+    settings = Settings()
+    assert settings.source == "rtsp://192.168.2.2:8554/video"
+
+
+def test_blueos_camera_manager_feed_is_used_when_explicit_source_missing(monkeypatch):
+    class DummyResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc, tb):
+            return False
+        def read(self):
+            return json.dumps([
+                {
+                    "running": True,
+                    "video_and_stream": {
+                        "stream_information": {
+                            "endpoint": "rtsp://blueos-camera-feed"
+                        }
+                    }
+                }
+            ]).encode("utf-8")
+
+    monkeypatch.delenv("AI_SOURCE", raising=False)
+    monkeypatch.delenv("BLUE_ROV_CAMERA_URL", raising=False)
+    monkeypatch.setattr(config_module, "BLUEOS_STREAMS_URL", "http://example/streams")
+    monkeypatch.setattr(config_module, "urlopen", lambda *args, **kwargs: DummyResponse())
+    settings = Settings()
+    assert settings.source == "rtsp://blueos-camera-feed"
+
+
 def test_unavailable_source_marker():
     from biofouling_service.inference import ERROR_CODES
     assert "SOURCE_UNAVAILABLE" in ERROR_CODES

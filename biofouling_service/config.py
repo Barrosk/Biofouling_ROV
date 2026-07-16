@@ -1,11 +1,51 @@
 from __future__ import annotations
-import argparse, os
-from dataclasses import dataclass
+import argparse, json, os
+from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+
+BLUEOS_STREAMS_URL = os.getenv("BLUEOS_STREAMS_URL", "http://host.docker.internal:6020/streams")
+
+
+def _extract_blueos_stream_endpoint(payload: object) -> str | None:
+    if not isinstance(payload, list):
+        return None
+    for stream in payload:
+        if not isinstance(stream, dict):
+            continue
+        if stream.get("running") is not True:
+            continue
+        video_and_stream = stream.get("video_and_stream")
+        if not isinstance(video_and_stream, dict):
+            continue
+        stream_information = video_and_stream.get("stream_information")
+        if not isinstance(stream_information, dict):
+            continue
+        endpoint = stream_information.get("endpoint")
+        if isinstance(endpoint, str) and endpoint:
+            return endpoint
+    return None
+
+
+def resolve_source(explicit_source: str | None = None, streams_url: str | None = None) -> str:
+    if explicit_source is not None:
+        return explicit_source
+    env_source = os.getenv("AI_SOURCE") or os.getenv("BLUE_ROV_CAMERA_URL")
+    if env_source:
+        return env_source
+    try:
+        with urlopen(streams_url or BLUEOS_STREAMS_URL, timeout=1.0) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return "0"
+    endpoint = _extract_blueos_stream_endpoint(payload)
+    return endpoint or "0"
+
 
 @dataclass(slots=True)
 class Settings:
-    source: str = os.getenv("AI_SOURCE", "0")
+    source: str = field(default_factory=lambda: resolve_source())
     weights: str = os.getenv("AI_WEIGHTS", "runs/segment/train-4/weights/best.pt")
     confidence: float = float(os.getenv("AI_CONFIDENCE", "0.25"))
     device: str | None = os.getenv("AI_DEVICE") or None
